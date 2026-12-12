@@ -1,12 +1,34 @@
-Write your reflection here.
+What I learned
+- A spatial join is a point-in-polygon test. I turned lat/lon into points with
+  gpd.points_from_xy and used gpd.sjoin(predicate="within") to give each member a
+  home and work ZIP.
+- Centroids need a projection. Lat/lon (EPSG:4326) is fine for a join, but for a
+  centroid I had to project to meters (EPSG:32618) and then convert back.
+- Each chart answers a different question. The heatmap shows busy days and hours,
+  the violin plot shows the spread of order totals (Westcott's long weekend
+  brunch tail), the Plotly line chart adds hover, and the choropleth fills each
+  GeoJSON polygon by a value.
 
-See reflection.md for what makes a good reflection — be specific, use the
-terminology from this assignment (heatmap, violin plot, interactive chart, hover,
-Folium marker, popup, choropleth, GeoJSON, polygon, spatial join,
-point-in-polygon, coordinate reference system, projection, centroid, haversine
-distance, feature engineering, rule-based classification, validation set,
-agreement, anchor, site score), and make it actionable.
+The classifier
+- The clock-only baseline was about 76%. Feature engineering fixed most of it.
+  I added the nearest shop to home, nearest to work, and the smallest detour,
+  then labeled a visit "on the way" only when the shop was the most on-the-way
+  one, and "near home" only when it was within 2.75 km of home (haversine
+  distance). Anything that fit no routine became "other".
+- My biggest mistake was calling the nearest shop "near home" even for Clay
+  members, whose nearest shop is 14 km away. A distance cap fixed it.
 
-Two questions to answer along the way:
-- Why does the "where members live" map point to the wrong place?
-- What can't this data tell you? (Think about the members who live in Clay.)
+Why the "where members live" map is wrong
+- Clay has the most members, but they buy coffee downtown on the way to work.
+  Anchoring each visit to the work ZIP or the home ZIP shows where demand really
+  is, and the site score points to 13057 (Carrier Circle), not Clay.
+
+What the data can't tell me
+- It only shows loyalty members who already come to our shops. Clay residents
+  who never make it downtown, or who buy from someone else, are invisible.
+
+What I need to practice
+- Choosing cut-offs without overfitting to the validation set. Next time I
+  want to try k-means on hour, d_home and d_work and compare the result with
+  my rules.
+- Remembering Folium takes [lat, lon] while GeoPandas uses (x=lon, y=lat).

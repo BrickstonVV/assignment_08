@@ -40,8 +40,16 @@ def busy_table(orders: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
     - `.reindex(index=DAY_NAMES, columns=OPEN_HOURS, fill_value=0)` puts every
       day and hour in order, even ones with no orders.
     """
-    # TODO: your code here
-    pass
+    if shop is not None:
+        orders = orders[orders["shop"] == shop]
+    frame = pd.DataFrame({
+        "order_id": orders["order_id"],
+        "day": orders["timestamp"].dt.dayofweek.map(dict(enumerate(DAY_NAMES))),
+        "hour": orders["timestamp"].dt.hour,
+    })
+    table = frame.pivot_table(index="day", columns="hour", values="order_id",
+                              aggfunc="count", fill_value=0)
+    return table.reindex(index=DAY_NAMES, columns=OPEN_HOURS, fill_value=0)
 
 
 def reason_table(visits: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
@@ -52,8 +60,16 @@ def reason_table(visits: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
     Built like busy_table, with `reason` instead of the day and `hour` truncated
     to a whole number (`.astype(int)`).
     """
-    # TODO: your code here
-    pass
+    if shop is not None:
+        visits = visits[visits["shop"] == shop]
+    frame = pd.DataFrame({
+        "order_id": visits["order_id"],
+        "reason": visits["reason"],
+        "hour": visits["hour"].astype(int),
+    })
+    table = frame.pivot_table(index="reason", columns="hour", values="order_id",
+                              aggfunc="count", fill_value=0)
+    return table.reindex(index=REASONS, columns=OPEN_HOURS, fill_value=0)
 
 
 def monthly_sales(orders: pd.DataFrame, by: str = "shop") -> pd.DataFrame:
@@ -70,8 +86,12 @@ def monthly_sales(orders: pd.DataFrame, by: str = "shop") -> pd.DataFrame:
     - `groupby(["month", by])` and `.agg(sales=("total", "sum"),
       orders=("order_id", "count"))`, then `reset_index()`.
     """
-    # TODO: your code here
-    pass
+    frame = orders.assign(month=orders["timestamp"].dt.strftime("%Y-%m"))
+    table = (frame.groupby(["month", by])
+             .agg(sales=("total", "sum"), orders=("order_id", "count"))
+             .reset_index())
+    table["sales"] = table["sales"].round(2)
+    return table.sort_values(["month", by]).reset_index(drop=True)
 
 
 def members_by_zip(customers: pd.DataFrame) -> pd.DataFrame:
@@ -80,8 +100,8 @@ def members_by_zip(customers: pd.DataFrame) -> pd.DataFrame:
     `customers` comes from add_zips (it has `home_zip`). Members whose home is in
     no ZIP are left out.
     """
-    # TODO: your code here
-    pass
+    counts = customers["home_zip"].dropna().value_counts()
+    return counts.rename_axis("zip").reset_index(name="members")
 
 
 def add_anchor_zip(visits: pd.DataFrame) -> pd.DataFrame:
@@ -95,8 +115,13 @@ def add_anchor_zip(visits: pd.DataFrame) -> pd.DataFrame:
     `np.select` with those two conditions and `default=None` builds it in one
     line. A new DataFrame; `visits` is not changed.
     """
-    # TODO: your code here
-    pass
+    result = visits.copy()
+    result["anchor_zip"] = np.select(
+        [result["reason"].isin(WORKDAY_REASONS), result["reason"] == NEAR_HOME],
+        [result["work_zip"], result["home_zip"]],
+        default=None,
+    )
+    return result
 
 
 def demand_by_zip(visits: pd.DataFrame) -> pd.DataFrame:
@@ -106,8 +131,9 @@ def demand_by_zip(visits: pd.DataFrame) -> pd.DataFrame:
     Calls add_anchor_zip, then counts `anchor_zip` like members_by_zip counts
     `home_zip`.
     """
-    # TODO: your code here
-    pass
+    anchored = add_anchor_zip(visits)
+    counts = anchored["anchor_zip"].dropna().value_counts()
+    return counts.rename_axis("zip").reset_index(name="visits")
 
 
 def site_scores(demand: pd.DataFrame, zips: gpd.GeoDataFrame,

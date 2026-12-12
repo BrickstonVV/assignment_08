@@ -12,6 +12,7 @@ Read it: these columns are what your rules in classify.py work with. You may add
 your own features here too (a per-member feature, say) — more columns are fine.
 """
 
+import numpy as np
 import pandas as pd
 
 from .geo import haversine_km
@@ -55,4 +56,25 @@ def add_features(orders: pd.DataFrame, customers: pd.DataFrame,
     commute = haversine_km(visits["home_lat"], visits["home_lon"],
                            visits["work_lat"], visits["work_lon"])
     visits["detour"] = visits["d_home"] + visits["d_work"] - commute
-    return visits
+    return add_best_shop_features(visits, shops, commute)
+
+
+def add_best_shop_features(visits: pd.DataFrame, shops: pd.DataFrame,
+                           commute: np.ndarray) -> pd.DataFrame:
+    """Nearest-shop distances and smallest detour across our shops, per visit."""
+    ours = shops.loc[shops["kind"] == "ours", ["lat", "lon"]]
+    ours = ours.rename(columns={"lat": "o_lat", "lon": "o_lon"})
+    points = visits[["home_lat", "home_lon", "work_lat", "work_lon"]].assign(
+        commute=np.asarray(commute), row=np.arange(len(visits)))
+    pairs = points.merge(ours, how="cross")
+    pairs["dh"] = haversine_km(pairs["home_lat"], pairs["home_lon"],
+                               pairs["o_lat"], pairs["o_lon"])
+    pairs["dw"] = haversine_km(pairs["work_lat"], pairs["work_lon"],
+                               pairs["o_lat"], pairs["o_lon"])
+    pairs["det"] = pairs["dh"] + pairs["dw"] - pairs["commute"]
+    best = pairs.groupby("row")[["dh", "dw", "det"]].min(min_count=1)
+    result = visits.copy()
+    result["d_home_min"] = best["dh"].to_numpy()
+    result["d_work_min"] = best["dw"].to_numpy()
+    result["detour_min"] = best["det"].to_numpy()
+    return result
